@@ -21,10 +21,11 @@ process AUTOCYCLER_EST_GENOMESIZE {
 
     script:
     """
-    # Force a short, writable \$TMPDIR (see assembly/autocycler.nf): /tmp is short
-    # and Singularity-writable, avoiding a read-only inherited host TMPDIR and the
-    # AF_UNIX path-length limit that a long Nextflow workdir would blow.
-    export TMPDIR=/tmp
+    # Force a short, writable \$TMPDIR (--autocycler_tmpdir; see assembly/autocycler.nf),
+    # avoiding a read-only inherited host TMPDIR and the AF_UNIX path-length limit that a
+    # long Nextflow workdir would blow.
+    export TMPDIR=${params.autocycler_tmpdir}
+    mkdir -p "\$TMPDIR"
     autocycler helper genome_size \\
         --reads ${long_reads} \\
         --threads ${params.threads}
