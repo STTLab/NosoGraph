@@ -17,22 +17,49 @@ process AUTOCYCLER_ASSEMBLE {
     input:
     tuple val(assembler), path(sample), val(genome_size)
 
+    // Optional: Autocycler is built to tolerate a few missing input assemblies, so one
+    // failed (assembler x subsample) job must not take the whole sample down. The
+    // workflow counts what came out and stops before COMPRESS if too few did
+    // (more than --autocycler_max_failed failures).
     output:
-    path "${assembler}_${id}.fasta"
+    path "${assembler}_${id}.fasta", optional: true
 
     script:
     id = sample.baseName.replaceAll(/^sample_/, '')
+    def allow_failed = params.autocycler_allow_failed.toString().toLowerCase() != 'false'
     """
-    # Force a short, writable \$TMPDIR. `autocycler helper` builds scratch there,
-    # and flye's multiprocessing.Manager() opens an AF_UNIX socket under it (path
-    # capped at ~108 chars, so the long Nextflow workdir overflows). /tmp is short
-    # and Singularity-writable; also avoids a read-only inherited host TMPDIR.
-    export TMPDIR=/tmp
+    # Force a short, writable \$TMPDIR (--autocycler_tmpdir, default /tmp). `autocycler
+    # helper` builds scratch there, and flye's multiprocessing.Manager() opens an AF_UNIX
+    # socket under it (path capped at ~108 chars, so the long Nextflow workdir overflows).
+    # Also avoids a read-only inherited host TMPDIR.
+    export TMPDIR=${params.autocycler_tmpdir}
+    mkdir -p "\$TMPDIR"
+
+    out=${assembler}_${id}.fasta
+    rc=0
     autocycler helper ${assembler} \\
         --reads ${sample} \\
         --out_prefix ${assembler}_${id} \\
         --genome_size ${genome_size} \\
-        --threads ${params.threads}
+        --threads ${params.threads} || rc=\$?
+
+    # Killed by a signal (137 = OOM kill, etc.): hand the status to Nextflow so the
+    # errorStrategy can retry with more memory instead of silently dropping the assembly.
+    if (( rc > 128 )); then
+        echo "ERROR: \$out: autocycler helper was killed (exit \$rc)" >&2
+        exit \$rc
+    fi
+
+    # Any other failure, incl. the common case where helper exits 0 but writes nothing
+    # (e.g. minipolish: "Racon produced an empty output" on a one-read unitig).
+    if (( rc != 0 )) || [[ ! -s \$out ]]; then
+        rm -f \$out
+        echo "WARN: \$out: ${assembler} produced no assembly for subsample ${id} (autocycler helper exit \$rc)" >&2
+        if [[ "${allow_failed}" != "true" ]]; then
+            echo "ERROR: --autocycler_allow_failed is false; failing the task" >&2
+            exit 1
+        fi
+    fi
     """
 
     stub:
@@ -71,6 +98,10 @@ process AUTOCYCLER_CLUSTER {
     label 'autocycler'
     conda "${moduleDir}/../conda/autocycler.yaml"
     container params.images.autocycler
+    // Writes into the directory it receives as input, which bumps that dir's mtime; with
+    // the default 'standard' cache (path+size+mtime) every -resume would then re-run this
+    // step and everything after it. 'lenient' (path+size) keeps the cache hit.
+    cache 'lenient'
 
     input:
     path autocycler_out
@@ -97,6 +128,10 @@ process AUTOCYCLER_TRIM_RESOLVE {
     label 'autocycler'
     conda "${moduleDir}/../conda/autocycler.yaml"
     container params.images.autocycler
+    // Writes into the directory it receives as input, which bumps that dir's mtime; with
+    // the default 'standard' cache (path+size+mtime) every -resume would then re-run this
+    // step and everything after it. 'lenient' (path+size) keeps the cache hit.
+    cache 'lenient'
 
     input:
     path cluster
@@ -122,6 +157,10 @@ process AUTOCYCLER_COMBINE {
     label 'autocycler'
     conda "${moduleDir}/../conda/autocycler.yaml"
     container params.images.autocycler
+    // Writes into the directory it receives as input, which bumps that dir's mtime; with
+    // the default 'standard' cache (path+size+mtime) every -resume would then re-run this
+    // step and everything after it. 'lenient' (path+size) keeps the cache hit.
+    cache 'lenient'
     publishDir "${params.outdir}/01_assembly", mode: 'copy'
 
     input:

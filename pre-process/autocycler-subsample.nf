@@ -26,7 +26,8 @@ process AUTOCYCLER_SUBSAMPLE {
         --reads ${long_reads} \\
         --out_dir subsampled_reads \\
         --genome_size ${genome_size} \\
-        --count ${params.subsample_count}
+        --count ${params.subsample_count} \\
+        --seed ${params.subsample_seed}
     """
 
     stub:
