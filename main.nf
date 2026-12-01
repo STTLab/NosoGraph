@@ -23,6 +23,13 @@ include { KRAKEN2_KG_EXPORT }  from './modules/local/kraken2_kg_export.nf'
 //   nextflow run main.nf --pipeline kraken2-classify --sample_id S01 \
 //       --long_reads reads.fastq.gz --kraken2_db <kraken2 DB dir>
 
+// A DB param counts as set only when it names a path. The Nextflow CLI passes `--blast_db false`
+// as the string "false" (and a valueless `--blast_db` as "true"), which a plain truthiness check
+// would run against. Same rule as the vendored assembly-qc-iden blastEnabled().
+def dbSet(v) {
+    return !(v == null || v instanceof Boolean || v.toString().trim().toLowerCase() in ['', 'false', 'true', 'none', 'null'])
+}
+
 // --run_name becomes a folder name and part of the assembly and contig IDs.
 def checkRunName() {
     if (!(params.run_name ==~ /[A-Za-z0-9._-]+/))
@@ -43,10 +50,10 @@ workflow ASSEMBLY_QC {
 
     main:
         QUAST(assembly, reads, reference)
-        checkm2 = (with_checkm2 && params.checkm2_db)
+        checkm2 = (with_checkm2 && dbSet(params.checkm2_db))
             ? CHECKM2(assembly).results
             : channel.value(file("${projectDir}/assets/NO_CHECKM2"))
-        blast = params.blast_db
+        blast = dbSet(params.blast_db)
             ? BLAST(assembly).results
             : channel.value(file("${projectDir}/assets/NO_BLAST_IDEN"))
 

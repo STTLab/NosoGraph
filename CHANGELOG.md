@@ -14,6 +14,18 @@ carry a suffix: `-demo.N` for demo builds, `-rc.N` for release candidates.
 > migrate them.
 
 ### Added
+- **Vendored modules bumped** (autocycler 0.2.0, assembly-qc-iden 0.2.0, kraken2-classify):
+  - Autocycler survives a few failed (assembler × subsample) assemblies. Up to
+    `--autocycler_max_failed` may fail (default 20%, so 2 of 12); the count is written to
+    `assembly/<run_name>/01_assembly/assembly_summary.tsv`, and the run writes a
+    `manifest.json` at `assembly/<run_name>/`. New `--subsample_seed` and
+    `--autocycler_tmpdir`. Assembly jobs start at 12 GB, not 32 GB, and retry with more
+    memory when killed for running out of it. `-resume` now reuses the cluster, trim and
+    combine steps.
+  - BLAST finds `taxdb` in the DB's own folder (or `--blast_taxdb`), so hits get
+    scientific names instead of `N/A`. QUAST retries once, to get past a failed first-run
+    download when two runs start together.
+  - `--kraken2_memory_mapping` runs Kraken2 on a DB larger than the machine's RAM.
 - **`nosograph` writes Nextflow's log into the run's output folder**, e.g.
   `<outdir>/<sample_id>/assembly/flye/nextflow.log` or `<outdir>/<sample_id>/kraken2/nextflow.log`,
   instead of `.nextflow.log` in the launch directory. Nextflow keeps earlier logs there as
@@ -43,6 +55,7 @@ carry a suffix: `-demo.N` for demo builds, `-rc.N` for release candidates.
   bridging mode. Supplying only one of `--read1`/`--read2` is now an error.
 
 ### Fixed
+- `--blast_db false` / `--checkm2_db false` on a plain `nextflow run` now skip BLAST / CheckM2 instead of running against a DB named `false`.
 - **CheckM2 runs once per single-assembler run.** With `--blast_db`, a canu, flye or
   unicycler run used to run CheckM2 twice on the same assembly, and both copies were
   published to `checkm2_results/`. Now only the assembly step's CheckM2 runs, and

@@ -122,6 +122,8 @@ does not.
 | `--long_reads` | Long-read FASTQ (gzipped or uncompressed) | required |
 | `--kraken2_db` | Kraken2 DB directory with `hash.k2d`/`opts.k2d`/`taxo.k2d` (required for `--pipeline kraken2-classify`) | — |
 | `--kraken2_mem` | Memory request for Kraken2 (≈ DB size; raise for the full Standard DB) | `64 GB` |
+| `--kraken2_memory_mapping` | Memory-map the Kraken2 DB instead of loading it into RAM, for a DB larger than the host's RAM (slower until the page cache is warm) | `false` |
+| `--kraken2_mmap_mem` | Memory request for Kraken2 when `--kraken2_memory_mapping` is on | `8 GB` |
 | `--kraken2_z_min` | `taxa_json` z-score cutoff; taxa below fold into an `"Other"` bucket | `-1.0` |
 | `--kraken2_min_taxa` | Keep all taxa (no bucketing) when fewer than this many | `3` |
 | `--read1` | Paired-end short reads R1 (required for Pilon) | — |
@@ -135,9 +137,15 @@ does not.
 | `--racon_iter` | Racon polishing iterations | `1` |
 | `--pilon_iter` | Pilon polishing iterations | `1` |
 | `--checkm2_db` | Path to CheckM2 database (`uniref100.KO.1.dmnd`) | — |
-| `--blast_db` | BLAST nucleotide DB prefix; enables per-contig identification (`Contig.accession`) | — |
+| `--blast_db` | BLAST nucleotide DB prefix; enables per-contig identification (`Contig.accession`). `false` or `none` skips BLAST | — |
+| `--blast_taxdb` | Folder holding `taxdb.btd`/`taxdb.bti`, for BLAST's scientific names | the `--blast_db` folder |
 | `--reference` | Reference FASTA for QUAST reference-based stats (optional) | — |
 | `--assemblers` | Autocycler only: comma-separated assembler stack | `flye,miniasm,raven` |
+| `--subsample_count` | Autocycler only: number of read subsamples; each is assembled by every assembler | `4` |
+| `--subsample_seed` | Autocycler only: seed for read subsampling | `0` |
+| `--autocycler_max_failed` | Autocycler only: how many (assembler × subsample) assemblies may fail before the run stops. The count is written to `01_assembly/assembly_summary.tsv` | 20% of the total, rounded down |
+| `--autocycler_allow_failed` | Autocycler only: `false` stops the run at the first failed assembly | `true` |
+| `--autocycler_tmpdir` | Autocycler only: scratch folder (`$TMPDIR`) for the assembly steps. Keep the path short (Flye limits it to about 100 characters) and on a disk with room | `/tmp` |
 | `--queue` | SLURM partition name (`-profile slurm` only) | — |
 
 `nosograph assembly` sets `--pipeline`, `--assembler` and `--assemblers` from its assembler
