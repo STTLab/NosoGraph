@@ -13,8 +13,10 @@ NosoGraph's KG exporter consumes. It mirrors the `bacterial-assembly` and
   - `--reads` — long-read FASTQ(.gz) for QUAST read-mapping stats (optional).
   - `--reference` — reference FASTA for QUAST reference-based stats (optional).
   - `--checkm2_db` — `uniref100.KO.1.dmnd` (required for CheckM2).
-  - `--blast_db` — formatted nucleotide BLAST DB prefix, with `taxdb.bt*` co-located
-    (required for BLAST).
+  - `--blast_db` — formatted nucleotide BLAST DB prefix (optional; BLAST is skipped
+    with a warning when unset or set to `false`/`none`).
+  - `--blast_taxdb` — folder holding `taxdb.btd`/`taxdb.bti` for scientific names
+    (optional; defaults to the `--blast_db` folder).
 - **Out** (all paths relative to `<outdir>`; NosoGraph sets `outdir` to `<outdir>/<sample_id>`):
   - `quast_results/report.tsv` — native QUAST report.
   - `checkm2_results/quality_report.tsv` — native CheckM2 report (`Completeness`,
@@ -38,7 +40,8 @@ nextflow run ./assembly-qc-iden \
   --sample_id CI16 --assembly contigs.fasta \
   --checkm2_db /path/to/uniref100.KO.1.dmnd \
   --blast_db   /path/to/blastdb/core_nt \
-  --reads long_reads.fastq.gz --reference ref.fasta   # both optional
+  --blast_taxdb /path/to/blastdb/taxdb \
+  --reads long_reads.fastq.gz --reference ref.fasta   # blast_taxdb/reads/reference optional
 ```
 
 > Use `./assembly-qc-iden` (or an absolute path), **not** `assembly-qc-iden` — a bare name
@@ -54,7 +57,8 @@ nextflow run ./assembly-qc-iden \
 | `--reference` | _(none)_ | Reference FASTA for QUAST reference-based stats. |
 | `--tech` | `nanopore` | `nanopore` \| `pacbio` — picks the QUAST read flag. |
 | `--checkm2_db` | _(required for CheckM2)_ | Path to `uniref100.KO.1.dmnd`. |
-| `--blast_db` | _(required for BLAST)_ | Formatted nucleotide DB prefix (`taxdb.bt*` co-located). |
+| `--blast_db` | _(none: BLAST skipped)_ | Formatted nucleotide DB prefix. Unset, empty/valueless, `false` or `none` skip BLAST with a warning, so a `.env` default can be turned off per run with `--blast_db false`. |
+| `--blast_taxdb` | _(the `--blast_db` folder)_ | Folder holding `taxdb.btd`/`taxdb.bti`. Prepended to `$BLASTDB` so `ssciname` resolves. |
 | `--blast_max_target_seqs` | `5` | `blastn -max_target_seqs`. |
 | `--blast_evalue` | `1e-10` | `blastn -evalue`. |
 | `--threads` | `4` | Threads per process. |
@@ -62,7 +66,7 @@ nextflow run ./assembly-qc-iden \
 | `--outdir` | `results` | Output directory. |
 | `--container_registry` | `ghcr.io/minaminii` | Registry for the `bioinf-*` images (`-profile singularity`). |
 | `--container_tag` | `latest` | Image tag; use a git SHA or `@sha256:<digest>` for a locked release. |
-| `--singularity_binds` | _(derived)_ | Extra `singularity` bind flags. Defaults to `-B <parent of --checkm2_db>` and `-B <parent of --blast_db>`; override e.g. `-B /db/root`. |
+| `--singularity_binds` | _(derived)_ | Extra `singularity` bind flags. Defaults to `-B <parent of --checkm2_db>`, `-B <parent of --blast_db>` and `-B <--blast_taxdb>`; override e.g. `-B /db/root`. |
 
 ### Profiles
 
@@ -99,6 +103,17 @@ nextflow run ./assembly-qc-iden \
   image. Pin to AVX2-safe builds if any tool ever SIGILLs.
 - **BLAST DB:** written DB-agnostic (`--blast_db` = any formatted nucleotide DB), so you
   can validate against a small DB (e.g. SSU) while production points at core_nt.
+- **BLAST taxonomy names:** `blastn` finds `taxdb.btd`/`taxdb.bti` only via `$BLASTDB` or
+  the working directory, not via the folder `-db` points at. The task therefore exports
+  `BLASTDB=<--blast_taxdb or the --blast_db folder>` (keeping any inherited `$BLASTDB`
+  after it). If every hit still comes back with `ssciname = N/A`, the task log carries a
+  `WARN:` line; point `--blast_taxdb` at the folder with the taxdb files. Under
+  Singularity that folder must be bound (it is by default; see `--singularity_binds`).
+- **Skipping BLAST:** with no usable `--blast_db`, the workflow logs a warning, does not
+  run BLAST, and the `blast` emit is empty (no `blast/` folder is published).
+- **QUAST retry:** QUAST downloads `gridss-1.4.1.jar` into its env on first use, and two
+  first runs sharing a fresh env can race on it. QUAST is retried once on failure, which
+  clears that race (the jar is in place by then). A genuine QUAST error fails after the retry.
 
 ## Test — wiring check
 
@@ -113,6 +128,7 @@ nextflow run ./assembly-qc-iden -profile test -stub-run \
 Expect `QUAST`, `CHECKM2`, and `BLAST` to execute as stubs and emit the §7 filenames
 (`quast_results/report.tsv`, `checkm2_results/quality_report.tsv`,
 `blast/CI16.blast.outfmt6.tsv`, `blast/CI16.contig_identification.tsv`).
+With `--blast_db false` (or no `--blast_db`), only `QUAST` and `CHECKM2` run.
 
 ## Software dependencies
 
