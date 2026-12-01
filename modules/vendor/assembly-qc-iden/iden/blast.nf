@@ -25,8 +25,12 @@ process BLAST {
 
     script:
     if (!params.blast_db) error "BLAST requires --blast_db (formatted nucleotide DB prefix)"
+    // blastn resolves taxdb.btd/.bti (for ssciname) via $BLASTDB or the cwd, never via the
+    // folder -db points at. Default to the DB's own folder; --blast_taxdb overrides it.
+    def taxdb_dir = params.blast_taxdb ?: file(params.blast_db.toString()).parent
     """
     mkdir -p blast versions
+    export BLASTDB="${taxdb_dir}\${BLASTDB:+:\$BLASTDB}"
 
     raw="blast/${params.sample_id}.blast.outfmt6.tsv"
     iden="blast/${params.sample_id}.contig_identification.tsv"
@@ -41,6 +45,12 @@ process BLAST {
         -evalue ${params.blast_evalue} \\
         -outfmt "6 qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore qlen slen staxid ssciname stitle" \\
         > "\$raw"
+
+    # taxdb not found => blastn still reports staxid but every ssciname is N/A. Warn (don't
+    # fail): the hits themselves are valid, only the names are missing.
+    if [[ -s "\$raw" ]] && ! awk -F'\\t' '\$16 != "N/A" { found=1; exit } END { exit !found }' "\$raw"; then
+        echo "WARN: ssciname is N/A for every hit; no taxdb.btd/.bti found in BLASTDB=\$BLASTDB (set --blast_taxdb)" >&2
+    fi
 
     # Every contig id from the FASTA — token up to first whitespace, the exact join key
     # (§7.4). blastn's qseqid is whitespace-truncated the same way, so they match byte-for-byte.

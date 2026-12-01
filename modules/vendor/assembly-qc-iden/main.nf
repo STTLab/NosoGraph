@@ -13,6 +13,15 @@ include { QUAST   } from './qc/quast.nf'
 include { CHECKM2 } from './qc/checkm2.nf'
 include { BLAST   } from './iden/blast.nf'
 
+// --blast_db is "set" only when it names a DB. The Nextflow CLI passes `--blast_db false`
+// as the *string* "false", and a valueless/empty `--blast_db` (e.g. from an empty .env
+// var) as the string "true", so a plain truthiness check would run blastn against a DB
+// literally named "false"/"true". Treat those, `none` and blank as "no BLAST".
+def blastEnabled() {
+    def v = params.blast_db
+    return !(v == null || v instanceof Boolean || v.toString().trim().toLowerCase() in ['', 'false', 'true', 'none', 'null'])
+}
+
 // Composable core: QC + identification for ONE sample's assembly. reads/reference are
 // optional — they arrive as value channels carrying either a real path or the
 // assets/NO_FILE sentinel (an empty channel would stall QUAST). NosoGraph maps the §7
@@ -26,12 +35,20 @@ workflow ASSEMBLY_QC_IDEN {
     main:
         QUAST(assembly, reads, reference)
         CHECKM2(assembly)
-        BLAST(assembly)
+
+        // --- BLAST: skipped (with a warning) when --blast_db is unset/false/none ---
+        def blast_ch
+        if (blastEnabled()) {
+            blast_ch = BLAST(assembly).results
+        } else {
+            log.warn "No --blast_db supplied (or set to false/none): BLAST identification will be skipped."
+            blast_ch = channel.empty()
+        }
 
     emit:
         quast   = QUAST.out.results      // path "quast_results/"
         checkm2 = CHECKM2.out.results    // path "checkm2_results/"
-        blast   = BLAST.out.results      // path "blast/"
+        blast   = blast_ch               // path "blast/"; empty when BLAST is skipped
 }
 
 // Entry wrapper: reads params, validates, builds channels, runs the core. Optional inputs
@@ -51,7 +68,7 @@ workflow AUTO_ASSEMBLY_QC_IDEN {
 
 // Default entry so the module runs standalone:
 //   nextflow run ./assembly-qc-iden --sample_id S01 --assembly contigs.fasta \
-//     --checkm2_db <db> --blast_db <db_prefix>
+//     --checkm2_db <db> [--blast_db <db_prefix>]
 workflow {
     AUTO_ASSEMBLY_QC_IDEN()
 }
