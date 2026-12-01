@@ -50,7 +50,9 @@ nextflow run main.nf --pipeline metagenomics \
 | `--long_reads` | _(required)_ | Long-read FASTQ(.gz). gzip is auto-detected from the name. |
 | `--kraken2_db` | _(required)_ | Kraken2 DB directory (`hash.k2d` etc.). |
 | `--kraken2_confidence` | `0` | kraken2 `--confidence` threshold. |
-| `--kraken2_mem` | `64 GB` | Memory request. Set ≈ the DB size; raise for the full Standard DB. |
+| `--kraken2_mem` | `64 GB` | Memory request when the DB is loaded into RAM. Set ≈ the DB size; raise for the full Standard DB. |
+| `--kraken2_memory_mapping` | `false` | Pass `--memory-mapping` to kraken2: read the DB through the page cache instead of loading it into RAM. Use when the DB is larger than the host's RAM. |
+| `--kraken2_mmap_mem` | `8 GB` | Memory request used instead of `--kraken2_mem` when `--kraken2_memory_mapping` is on. |
 | `--threads` | `4` | Threads per job. |
 | `--outdir` | `results` | Output directory. |
 | `--container_registry` | `ghcr.io/minaminii` | Registry for the `bioinf-*` images (`-profile singularity`). |
@@ -72,8 +74,14 @@ nextflow run main.nf --pipeline metagenomics \
   layers). Conda (`-profile micromamba`) re-solves the loose yaml against rolling channels and
   is the best-effort fallback for hosts without Singularity. Build/publish/pin instructions
   live in [`containers/README.md`](../../../containers/README.md).
-- **Memory:** Kraken2 loads the DB hash into RAM. The full Standard DB needs tens of
+- **Memory:** by default Kraken2 loads the DB hash into RAM. The full Standard DB needs tens of
   GB; size `--kraken2_mem` to your DB (or use a capped `*-8` DB on small nodes).
+- **Memory mapping:** when the DB is larger than the host's RAM (e.g. an 87 GB `hash.k2d`
+  on a 61 GB server), add `--kraken2_memory_mapping true`. kraken2 then reads the DB
+  through the OS page cache and the task requests only `--kraken2_mmap_mem` (8 GB).
+  Expect it to be slower and I/O-bound while the page cache is cold (the first run, or
+  whenever the DB doesn't fit in RAM); later runs on the same host are faster once the
+  cache is warm. Keep the DB on local disk rather than NFS if you can.
 - **AVX2:** `conda/kraken2.yaml` pins `kraken2=2.1.3`, which has no AVX2 requirement and
   runs on the older Xeon E5-2670 v0 test server. Adjust only if a build ever SIGILLs.
 
@@ -87,6 +95,9 @@ nextflow run ./kraken2-classify -profile test -stub-run \
 ```
 
 Expect `KRAKEN2` to execute as a stub and emit `CI16.kraken2.report.txt`.
+
+To check the memory-mapping flag reaches the task, add `--kraken2_memory_mapping true`
+and look for `--memory-mapping` in the task's `.command.sh` (the stub echoes the flag).
 
 ## Software dependencies
 
