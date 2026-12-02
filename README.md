@@ -74,6 +74,7 @@ everything else goes to Nextflow unchanged.
 | `nosograph assembly canu` / `flye` / `unicycler` | `--pipeline bacterial-assembly --assembler <it>` |
 | `nosograph assembly autocycler` | `--pipeline autocycler` with its default assemblers (`flye,miniasm,raven`) |
 | `nosograph assembly autocycler,canu,flye` | `--pipeline autocycler --assemblers canu,flye` |
+| `nosograph assembly autocycler --assemblers canu,flye` | The same: the stack as an option instead of in the assembler name |
 | `nosograph kraken2-classify` | `--pipeline kraken2-classify` |
 
 ```bash
@@ -148,8 +149,9 @@ does not.
 | `--autocycler_tmpdir` | Autocycler only: scratch folder (`$TMPDIR`) for the assembly steps. Keep the path short (Flye limits it to about 100 characters) and on a disk with room | `/tmp` |
 | `--queue` | SLURM partition name (`-profile slurm` only) | — |
 
-`nosograph assembly` sets `--pipeline`, `--assembler` and `--assemblers` from its assembler
-argument, so don't pass them yourself; every other parameter above goes on the command line as usual.
+`nosograph assembly` sets `--pipeline` and `--assembler` from its assembler argument, so don't
+pass them yourself. `--assemblers` works after `assembly autocycler` (or name the stack as
+`autocycler,canu,flye`, not both); every other parameter above goes on the command line as usual.
 
 ---
 

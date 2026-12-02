@@ -14,6 +14,9 @@ carry a suffix: `-demo.N` for demo builds, `-rc.N` for release candidates.
 > migrate them.
 
 ### Added
+- **`nosograph assembly autocycler --assemblers <a>,<b>,...`** sets the Autocycler stack
+  as an option, the same as `nosograph assembly autocycler,<a>,<b>,...`. Giving the stack both
+  ways, or `--assemblers` with a single assembler, is an error that shows the command to use.
 - **Vendored modules bumped** (autocycler 0.2.0, assembly-qc-iden 0.2.0, kraken2-classify):
   - Autocycler survives a few failed (assembler × subsample) assemblies. Up to
     `--autocycler_max_failed` may fail (default 20%, so 2 of 12); the count is written to
