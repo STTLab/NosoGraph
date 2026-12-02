@@ -29,6 +29,7 @@ ENV_FILE="${NOSOGRAPH_ENV:-$PROJECT_DIR/.env}"
 
 BACTERIAL_ASSEMBLERS="canu flye unicycler"
 # Parameters the subcommands set themselves; refused on the command line and in .env.
+# (cmd_assembly takes --assemblers itself after `assembly autocycler`, before this check.)
 ROUTING_PARAMS="pipeline assembler assemblers"
 
 usage() {
@@ -61,6 +62,8 @@ Usage: nosograph assembly <assembler> [options for nextflow run]
                                                -> --pipeline autocycler
   autocycler,<a>,<b>,...    consensus with your own stack
                                                -> --pipeline autocycler --assemblers <a>,<b>,...
+  autocycler --assemblers <a>,<b>,...
+                            the same, with the stack as an option
 
 Wrapper options:
   --dry-run    Print the nextflow command instead of running it
@@ -83,6 +86,8 @@ Examples:
   nosograph assembly unicycler -profile micromamba \
       --sample_id S02 --long_reads long.fq.gz --read1 R1.fq.gz --read2 R2.fq.gz
   nosograph assembly autocycler,canu,flye -profile micromamba -resume \
+      --sample_id S03 --long_reads reads.fastq.gz --outdir results --threads 24
+  nosograph assembly autocycler --assemblers canu,flye,raven -profile micromamba \
       --sample_id S03 --long_reads reads.fastq.gz --outdir results --threads 24
   nosograph assembly autocycler,canu,raven --run_name autocycler_canu -profile micromamba \
       --sample_id S03 --long_reads reads.fastq.gz --outdir results --threads 24
@@ -334,6 +339,43 @@ cmd_assembly() {
 
     local choice="$1"
     shift
+
+    # `assembly autocycler --assemblers canu,flye` is the same as `assembly autocycler,canu,flye`.
+    # Take --assemblers out of the options and fold it into the choice; refuse it anywhere
+    # that would give the stack twice or doesn't run Autocycler.
+    local rest=() stack_opt="" have_stack_opt=0
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --assemblers|--assemblers=*)
+                [ "$have_stack_opt" -eq 0 ] || die "assembly: --assemblers given more than once"
+                have_stack_opt=1
+                if [ "$1" = "--assemblers" ]; then
+                    [ $# -gt 1 ] && [ -n "$2" ] && [ "${2#-}" = "$2" ] \
+                        || die "assembly: --assemblers needs a comma-separated list, e.g. --assemblers flye,miniasm,raven"
+                    stack_opt="$2"
+                    shift
+                else
+                    stack_opt="${1#--assemblers=}"
+                    [ -n "$stack_opt" ] \
+                        || die "assembly: --assemblers needs a comma-separated list, e.g. --assemblers flye,miniasm,raven"
+                fi
+                ;;
+            *) rest+=("$1") ;;
+        esac
+        shift
+    done
+    set -- ${rest[@]+"${rest[@]}"}
+    if [ "$have_stack_opt" -eq 1 ]; then
+        case ",$stack_opt," in
+            *,autocycler,*) die "assembly: --assemblers lists the assemblers Autocycler combines; leave 'autocycler' out (got '$stack_opt')" ;;
+            *,,*) die "assembly: empty assembler name in --assemblers '$stack_opt'" ;;
+        esac
+        case "$choice" in
+            autocycler) choice="autocycler,$stack_opt" ;;
+            autocycler,*) die "assembly: the stack is given twice ('$choice' and --assemblers $stack_opt); use one, e.g. 'nosograph assembly autocycler --assemblers $stack_opt'" ;;
+            *) die "assembly: --assemblers only applies to Autocycler, e.g. 'nosograph assembly autocycler --assemblers $stack_opt'" ;;
+        esac
+    fi
 
     # Split "autocycler,canu,flye" into its parts.
     local parts=()
